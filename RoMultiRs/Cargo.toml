@@ -1,0 +1,40 @@
+[package]
+name = "romulti"
+version = "1.0.0"
+edition = "2021"
+build = "build.rs"
+
+[[bin]]
+name = "RoMulti"
+path = "src/main.rs"
+
+[dependencies]
+slint = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+base64 = "0.22"
+zip = { version = "0.6", default-features = false, features = ["deflate"] }
+image = { version = "0.25", default-features = false, features = ["png"] }
+windows-sys = { version = "0.59", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Security_Cryptography",
+    "Win32_System_Threading",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_Networking_WinInet",
+    "Win32_UI_WindowsAndMessaging",
+    "Win32_Graphics_Gdi",
+    "Win32_Media_Audio",
+    "Win32_UI_Shell",
+    "Win32_System_Registry",
+    "Win32_Storage_Xps",
+    "Win32_UI_Shell",
+] }
+
+[build-dependencies]
+slint-build = "1"
+
+[profile.release]
+opt-level = 2
+incremental = false
+codegen-units = 8
