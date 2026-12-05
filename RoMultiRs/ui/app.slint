@@ -1064,10 +1064,12 @@ export component AppWindow inherits Window {
             }
         }
 
-        VerticalLayout {
-            spacing: 0px;
+        Rectangle {
+            clip: true;
 
             TitleBar {
+                y: 0;
+                width: parent.width;
                 height: 40px;
                 window-maximized: root.win-maximized;
                 drag-window => { root.drag-window(); }
@@ -1076,10 +1078,8 @@ export component AppWindow inherits Window {
                 close-requested => { root.close-requested(); }
             }
 
-            Rectangle {
-            clip: true;
-
             VerticalLayout {
+                y: 40px;
                 padding: 14px;
                 padding-left: 18px;
                 padding-right: 18px;
@@ -1108,9 +1108,9 @@ export component AppWindow inherits Window {
             }
 
             Rectangle {
-                y: 40px;
+                y: 80px;
                 width: parent.width;
-                height: parent.height - 40px;
+                height: parent.height - 80px;
 
             if root.page == 0 : VerticalLayout {
                 padding-left: 18px;
@@ -1708,7 +1708,6 @@ export component AppWindow inherits Window {
                 }
             }
             }
-        }
         }
     }
 
