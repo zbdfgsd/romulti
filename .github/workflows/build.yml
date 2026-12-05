@@ -43,7 +43,7 @@ jobs:
         run: |
           git config user.name "RoMulti CI"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A RoMultiRs
+          git add -f RoMultiRs/build.log
           if (git diff --cached --quiet) { Write-Host "nothing to commit"; exit 0 }
           git commit -m "CI: build log for diagnosis [skip ci]"
           git push origin HEAD:arena/2eba81b3-romulti

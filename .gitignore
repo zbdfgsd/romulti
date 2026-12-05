@@ -1,0 +1,4 @@
+# Rust build artifacts and CI logs must never be committed.
+RoMultiRs/target/
+RoMultiRs/build.log
+RoMultiRs/rebuild.log

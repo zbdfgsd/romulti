@@ -115,18 +115,20 @@ pub fn start(profile_id: i64) -> Result<(), String> {
     let verb: Vec<u16> = "runas".encode_utf16().chain(std::iter::once(0)).collect();
     let dir_wide: Vec<u16> = dir.to_string_lossy().encode_utf16().chain(std::iter::once(0)).collect();
     unsafe {
-        use windows_sys::Win32::UI::Shell::ShellExecuteExW;
+        use windows_sys::Win32::UI::Shell::ShellExecuteW;
         use windows_sys::Win32::UI::WindowsAndMessaging::SW_HIDE;
-        let mut sei: windows_sys::Win32::UI::Shell::SHELLEXECUTEINFOW = std::mem::zeroed();
-        sei.cbSize = std::mem::size_of::<windows_sys::Win32::UI::Shell::SHELLEXECUTEINFOW>() as u32;
-        sei.fMask = 0x00000040;
-        sei.lpVerb = verb.as_ptr();
-        sei.lpFile = exe_wide.as_ptr();
-        sei.lpParameters = args_wide.as_ptr();
-        sei.lpDirectory = dir_wide.as_ptr();
-        sei.nShow = SW_HIDE;
-        if ShellExecuteExW(&mut sei) == 0 {
-            return Err(format!("ShellExecute failed (code {})", sei.hInstApp as isize));
+        // UAC elevation ("runas" verb). windows-sys 0.59 has no ShellExecuteExW,
+        // so the plain ShellExecuteW is used: it returns a value > 32 on success.
+        let result = ShellExecuteW(
+            std::ptr::null_mut(),
+            verb.as_ptr(),
+            exe_wide.as_ptr(),
+            args_wide.as_ptr(),
+            dir_wide.as_ptr(),
+            SW_HIDE,
+        );
+        if (result as isize) <= 32 {
+            return Err(format!("ShellExecute failed (code {})", result as isize));
         }
     }
     for _ in 0..10 {
