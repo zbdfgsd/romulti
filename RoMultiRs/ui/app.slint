@@ -149,34 +149,6 @@ component WindowControls inherits Rectangle {
     }
 }
 
-// Full top strip of the frameless window: the drag zone covers everything
-// except the controls, and WindowControls sit flush in the top-right corner.
-component TitleBar inherits Rectangle {
-    in property <bool> window-maximized: false;
-    callback drag-window();
-    callback minimize-requested();
-    callback maximize-requested();
-    callback close-requested();
-    Rectangle {
-        width: parent.width - controls.width;
-        height: 100%;
-        TouchArea {
-            pointer-event(ev) => {
-                if (ev.kind == PointerEventKind.down) { root.drag-window(); }
-            }
-        }
-    }
-    controls := WindowControls {
-        x: parent.width - self.width;
-        y: 0;
-        height: parent.height;
-        window-maximized: root.window-maximized;
-        minimize-requested => { root.minimize-requested(); }
-        maximize-requested => { root.maximize-requested(); }
-        close-requested => { root.close-requested(); }
-    }
-}
-
 component Caption inherits Text {
     font-size: 9px;
     font-weight: 700;
@@ -207,7 +179,7 @@ component MiniBtn inherits Rectangle {
         padding-left: 10px;
         padding-right: 10px;
         spacing: 6px;
-        alignment: center;
+        Rectangle { }
         if root.icon.width > 0 : Image {
             width: 13px;
             height: 13px;
@@ -224,6 +196,7 @@ component MiniBtn inherits Rectangle {
             vertical-alignment: center;
             animate color { duration: 300ms; }
         }
+        Rectangle { }
     }
 }
 
@@ -281,7 +254,7 @@ component AccentBtn inherits Rectangle {
         padding-left: 14px;
         padding-right: 14px;
         spacing: 7px;
-        alignment: center;
+        Rectangle { }
         if root.icon.width > 0 : Image {
             width: 13px;
             height: 13px;
@@ -298,6 +271,7 @@ component AccentBtn inherits Rectangle {
             vertical-alignment: center;
             animate color { duration: 400ms; }
         }
+        Rectangle { }
     }
 }
 
@@ -321,7 +295,7 @@ component DangerBtn inherits Rectangle {
         padding-left: 14px;
         padding-right: 14px;
         spacing: 7px;
-        alignment: center;
+        Rectangle { }
         if root.icon.width > 0 : Image {
             width: 13px;
             height: 13px;
@@ -336,6 +310,7 @@ component DangerBtn inherits Rectangle {
             letter-spacing: 0.6px;
             vertical-alignment: center;
         }
+        Rectangle { }
     }
 }
 
@@ -800,7 +775,6 @@ component StatCard inherits Panel {
 export component AppWindow inherits Window {
     title: "RoMulti";
     icon: @image-url("../assets/icon.png");
-    no-frame: true;
     min-width: 1160px;
     min-height: 720px;
     preferred-width: 1260px;
@@ -905,12 +879,6 @@ export component AppWindow inherits Window {
     callback open_data();
     callback clear_logs();
 
-    in-out property <bool> win-maximized: false;
-    callback drag-window();
-    callback minimize-requested();
-    callback maximize-requested();
-    callback close-requested();
-
     property <int> page: 0;
 
     Rectangle {
@@ -943,19 +911,12 @@ export component AppWindow inherits Window {
                 padding: 16px;
                 padding-top: 18px;
                 spacing: 5px;
-                Rectangle {
+                HorizontalLayout {
                     height: 28px;
-                    TouchArea {
-                        pointer-event(ev) => {
-                            if (ev.kind == PointerEventKind.down) { root.drag-window(); }
-                        }
-                    }
-                    HorizontalLayout {
-                        spacing: 0px;
-                        alignment: start;
-                        Text { text: "Ro"; font-family: "Unbounded"; font-weight: 800; font-size: 20px; color: Theme.text; vertical-alignment: center; animate color { duration: 400ms; } }
-                        Text { text: "Multi"; font-family: "Unbounded"; font-weight: 800; font-size: 20px; color: Theme.accent; vertical-alignment: center; animate color { duration: 400ms; } }
-                    }
+                    spacing: 0px;
+                    alignment: start;
+                    Text { text: "Ro"; font-family: "Unbounded"; font-weight: 800; font-size: 20px; color: Theme.text; vertical-alignment: center; animate color { duration: 400ms; } }
+                    Text { text: "Multi"; font-family: "Unbounded"; font-weight: 800; font-size: 20px; color: Theme.accent; vertical-alignment: center; animate color { duration: 400ms; } }
                 }
                 Rectangle { height: 8px; }
                 NavItem { label: "Accounts"; icon: @image-url("../assets/icons/accounts.svg"); active: root.page == 0; clicked => { root.page = 0; root.nav_clicked(); } }
@@ -1067,19 +1028,7 @@ export component AppWindow inherits Window {
         Rectangle {
             clip: true;
 
-            TitleBar {
-                y: 0;
-                width: parent.width;
-                height: 40px;
-                window-maximized: root.win-maximized;
-                drag-window => { root.drag-window(); }
-                minimize-requested => { root.minimize-requested(); }
-                maximize-requested => { root.maximize-requested(); }
-                close-requested => { root.close-requested(); }
-            }
-
             VerticalLayout {
-                y: 40px;
                 padding: 14px;
                 padding-left: 18px;
                 padding-right: 18px;
@@ -1108,9 +1057,9 @@ export component AppWindow inherits Window {
             }
 
             Rectangle {
-                y: 80px;
+                y: 40px;
                 width: parent.width;
-                height: parent.height - 80px;
+                height: parent.height - 40px;
 
             if root.page == 0 : VerticalLayout {
                 padding-left: 18px;
@@ -1334,6 +1283,8 @@ export component AppWindow inherits Window {
             }
 
             if root.page == 3 : ScrollView {
+                width: parent.width;
+                height: parent.height;
                 VerticalLayout {
                     padding-left: 18px;
                     padding-right: 18px;
@@ -1359,6 +1310,8 @@ export component AppWindow inherits Window {
             }
 
             if root.page == 4 : ScrollView {
+                width: parent.width;
+                height: parent.height;
                 VerticalLayout {
                     padding-left: 18px;
                     padding-right: 18px;
@@ -1493,6 +1446,8 @@ export component AppWindow inherits Window {
             }
 
             if root.page == 6 : ScrollView {
+                width: parent.width;
+                height: parent.height;
                 VerticalLayout {
                     padding-left: 18px;
                     padding-right: 18px;
@@ -1664,6 +1619,8 @@ export component AppWindow inherits Window {
             }
 
             if root.page == 8 : ScrollView {
+                width: parent.width;
+                height: parent.height;
                 VerticalLayout {
                     padding-left: 18px;
                     padding-right: 18px;

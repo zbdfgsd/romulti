@@ -628,54 +628,6 @@ fn main() -> Result<(), slint::PlatformError> {
 
     let app = AppWindow::new()?;
 
-    // --- custom frameless title bar: window controls + drag ---
-    app.on_drag_window({
-        let weak = app.as_weak();
-        move || {
-            let Some(app) = weak.upgrade() else { return };
-            let Some(hwnd) = window_hwnd(&app.window()) else { return };
-            // Native modal move loop: release our capture and forward the press
-            // to the non-client caption area so Windows drags the window.
-            unsafe {
-                use windows_sys::Win32::UI::Input::KeyboardAndMouse::ReleaseCapture;
-                use windows_sys::Win32::UI::WindowsAndMessaging::{
-                    SendMessageW, HTCAPTION, WM_NCLBUTTONDOWN,
-                };
-                ReleaseCapture();
-                SendMessageW(hwnd, WM_NCLBUTTONDOWN, HTCAPTION as usize, 0);
-            }
-        }
-    });
-    app.on_minimize_requested({
-        let weak = app.as_weak();
-        move || {
-            if let Some(app) = weak.upgrade() {
-                app.window().set_minimized(true);
-            }
-        }
-    });
-    app.on_maximize_requested({
-        let weak = app.as_weak();
-        move || {
-            if let Some(app) = weak.upgrade() {
-                let window = app.window();
-                let target = !window.is_maximized();
-                window.set_maximized(target);
-                app.set_win_maximized(target);
-            }
-        }
-    });
-    app.on_close_requested({
-        let weak = app.as_weak();
-        move || {
-            if let Some(app) = weak.upgrade() {
-                // Hiding the only window ends the event loop, so the regular
-                // shutdown path (sessions saved) still runs.
-                let _ = app.window().hide();
-            }
-        }
-    });
-
     let singleton_label = launcher::hold_singletons();
     {
         let mut c = core.borrow_mut();
@@ -1548,10 +1500,12 @@ fn main() -> Result<(), slint::PlatformError> {
         let tick = tick.clone();
         move || {
             let mut changed = false;
+            let periodic;
             {
                 let mut t = tick.borrow_mut();
                 *t += 1;
-                if *t % 15 == 0 {
+                periodic = *t % 15 == 0;
+                if periodic {
                     changed = true;
                 }
             }
@@ -1607,10 +1561,12 @@ fn main() -> Result<(), slint::PlatformError> {
                 }
             }
             if let Some(app) = weak.upgrade() {
-                app.set_bypass_status(bypass_status_text().into());
-                // Keep the maximize/restore glyph honest even if the window was
-                // maximized by a native shortcut (Win+Up, drag to the top…).
-                app.set_win_maximized(app.window().is_maximized());
+                // Process enumeration is not cheap: refresh the bypass status
+                // every 15th tick (~30 s) instead of blocking the UI thread
+                // twice a second.
+                if periodic {
+                    app.set_bypass_status(bypass_status_text().into());
+                }
                 if changed {
                     refresh(&app, &core);
                 }
@@ -1619,8 +1575,6 @@ fn main() -> Result<(), slint::PlatformError> {
         }
     });
 
-    app.show()?;
-    apply_window_chrome(&app.window());
     let result = app.run();
     {
         let mut c = core.borrow_mut();
@@ -1641,34 +1595,6 @@ fn bypass_status_text() -> String {
         "status: installed, not running".into()
     } else {
         "status: not downloaded".into()
-    }
-}
-
-// Native HWND of the (single) slint window, used for the custom title-bar drag.
-fn window_hwnd(window: &slint::Window) -> Option<*mut core::ffi::c_void> {
-    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-    let handle = window.window_handle();
-    let raw = handle.window_handle().ok()?.as_raw();
-    match raw {
-        RawWindowHandle::Win32(win32) => Some(win32.hwnd.get() as *mut core::ffi::c_void),
-        _ => None,
-    }
-}
-
-// The frameless window is a plain popup on Windows, so ask DWM for the rounded
-// corners that decorated windows get automatically.
-fn apply_window_chrome(window: &slint::Window) {
-    let Some(hwnd) = window_hwnd(window) else { return };
-    unsafe {
-        use windows_sys::Win32::Graphics::Dwm::DwmSetWindowAttribute;
-        // DWMWA_WINDOW_CORNER_PREFERENCE = 33, DWMWCP_ROUND = 2.
-        let pref: i32 = 2;
-        let _ = DwmSetWindowAttribute(
-            hwnd,
-            33,
-            &pref as *const i32 as *const core::ffi::c_void,
-            4,
-        );
     }
 }
 

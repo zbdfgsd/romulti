@@ -9,15 +9,12 @@ name = "RoMulti"
 path = "src/main.rs"
 
 [dependencies]
-slint = { version = "1", features = ["raw-window-handle-06"] }
+slint = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 base64 = "0.22"
 zip = { version = "0.6", default-features = false, features = ["deflate"] }
 image = { version = "0.25", default-features = false, features = ["png"] }
-# Already in the dependency tree via slint/winit (0.6.x); needed to obtain the
-# native HWND for dragging the frameless window by its custom title bar.
-raw-window-handle = "0.6"
 windows-sys = { version = "0.59", features = [
     "Win32_Foundation",
     "Win32_Security",
@@ -26,8 +23,6 @@ windows-sys = { version = "0.59", features = [
     "Win32_System_Diagnostics_ToolHelp",
     "Win32_Networking_WinInet",
     "Win32_UI_WindowsAndMessaging",
-    "Win32_UI_Input_KeyboardAndMouse",
-    "Win32_Graphics_Dwm",
     "Win32_Graphics_Gdi",
     "Win32_Media_Audio",
     "Win32_UI_Shell",
