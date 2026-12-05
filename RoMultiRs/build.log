@@ -1,0 +1,8 @@
+error: failed to parse lock file at: D:\a\romulti\romulti\RoMultiRs\Cargo.lock
+
+Caused by:
+  TOML parse error at line 4024, column 10
+       |
+  4024 |  "base64"",
+       |          ^
+  missing comma between array elements, expected `,`
