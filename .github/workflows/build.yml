@@ -1,0 +1,56 @@
+name: Build RoMulti (windows-gnu)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install GNU toolchain
+        shell: pwsh
+        run: |
+          rustup target add x86_64-pc-windows-gnu
+          rustc --version
+          cargo --version
+
+      - name: cargo build --release (fail on warnings in RoMulti crate)
+        shell: pwsh
+        working-directory: RoMultiRs
+        run: |
+          cargo build --release 2>&1 | Tee-Object -Variable buildout
+          if ($LASTEXITCODE -ne 0) { Write-Host "::error::cargo build failed"; exit 1 }
+          # Re-compile only our crate so every warning below is ours, not a dependency's.
+          Get-ChildItem src -Filter *.rs | ForEach-Object { (Get-Item $_.FullName).LastWriteTime = Get-Date }
+          cargo build --release 2>&1 | Tee-Object -Variable rebuild
+          if ($LASTEXITCODE -ne 0) { Write-Host "::error::cargo rebuild failed"; exit 1 }
+          $warns = $rebuild | Select-String -Pattern '^warning'
+          if ($warns) { $warns | ForEach-Object { Write-Host $_.Line }; Write-Host "::error::RoMulti crate has warnings"; exit 1 }
+
+      - name: Package zip (sources + exe)
+        shell: pwsh
+        run: |
+          $stage = "staging"
+          New-Item -ItemType Directory -Path $stage | Out-Null
+          robocopy RoMultiRs $stage /E /XD target > $null
+          if ($LASTEXITCODE -ge 8) { Write-Host "::error::robocopy failed"; exit 1 }
+          $exe = "RoMultiRs\target\x86_64-pc-windows-gnu\release\RoMulti.exe"
+          if (!(Test-Path $exe)) { Write-Host "::error::RoMulti.exe missing"; exit 1 }
+          Copy-Item $exe "$stage\RoMulti.exe"
+          if (Test-Path "RoMulti-v1.1-fixed.zip") { Remove-Item "RoMulti-v1.1-fixed.zip" }
+          Compress-Archive -Path "$stage\*" -DestinationPath "RoMulti-v1.1-fixed.zip"
+          Remove-Item -Recurse -Force $stage
+
+      - name: Commit zip back to the branch
+        shell: pwsh
+        run: |
+          git config user.name "RoMulti CI"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add RoMulti-v1.1-fixed.zip
+          git commit -m "CI: RoMulti-v1.1-fixed.zip (cargo build --release, x86_64-pc-windows-gnu)"
+          git push origin HEAD:arena/2eba81b3-romulti
