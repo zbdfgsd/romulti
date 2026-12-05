@@ -27,14 +27,25 @@ jobs:
         shell: pwsh
         working-directory: RoMultiRs
         run: |
-          cargo build --release 2>&1 | Tee-Object -Variable buildout
+          cargo build --release *> build.log
           if ($LASTEXITCODE -ne 0) { Write-Host "::error::cargo build failed"; exit 1 }
           # Re-compile only our crate so every warning below is ours, not a dependency's.
           Get-ChildItem src -Filter *.rs | ForEach-Object { (Get-Item $_.FullName).LastWriteTime = Get-Date }
-          cargo build --release 2>&1 | Tee-Object -Variable rebuild
+          cargo build --release *> rebuild.log
           if ($LASTEXITCODE -ne 0) { Write-Host "::error::cargo rebuild failed"; exit 1 }
-          $warns = $rebuild | Select-String -Pattern '^warning'
+          $warns = Get-Content rebuild.log | Select-String -Pattern '^warning'
           if ($warns) { $warns | ForEach-Object { Write-Host $_.Line }; Write-Host "::error::RoMulti crate has warnings"; exit 1 }
+          Remove-Item build.log, rebuild.log
+
+      - name: Commit build log for diagnosis
+        if: failure()
+        shell: pwsh
+        run: |
+          git config user.name "RoMulti CI"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add RoMultiRs/build.log RoMultiRs/rebuild.log
+          git commit -m "CI: build log for diagnosis [skip ci]"
+          git push origin HEAD:arena/2eba81b3-romulti
 
       - name: Package zip (sources + exe)
         shell: pwsh
