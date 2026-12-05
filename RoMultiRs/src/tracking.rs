@@ -83,7 +83,7 @@ pub fn capture_window_png(hwnd: HWND) -> Option<Vec<u8>> {
             return None;
         }
         let old = SelectObject(mem_dc, bmp as *mut c_void);
-        let printed = PrintWindow(hwnd, mem_dc, PW_RENDERFULLCONTENT);
+        let _printed = PrintWindow(hwnd, mem_dc, PW_RENDERFULLCONTENT);
 
         let mut bi: BITMAPINFO = std::mem::zeroed();
         bi.bmiHeader = BITMAPINFOHEADER {
@@ -107,7 +107,7 @@ pub fn capture_window_png(hwnd: HWND) -> Option<Vec<u8>> {
         DeleteDC(mem_dc);
         ReleaseDC(hwnd, hdc_wnd);
 
-        if got == 0 || printed == 0 {
+        if got == 0 {
             return None;
         }
         for chunk in pixels.chunks_exact_mut(4) {

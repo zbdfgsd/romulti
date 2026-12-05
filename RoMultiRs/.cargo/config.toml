@@ -1,0 +1,5 @@
+# Pin the Windows GNU target so a plain `cargo build --release` matches
+# build.bat and never requires Visual Studio. The exe appears in
+# target\x86_64-pc-windows-gnu\release\RoMulti.exe.
+[build]
+target = "x86_64-pc-windows-gnu"

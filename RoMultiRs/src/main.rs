@@ -421,15 +421,19 @@ fn queue_avatar(weak: slint::Weak<AppWindow>, core: CoreRc, user_id: i64) {
         if std::fs::write(&file, bytes).is_err() {
             return;
         }
-        {
+        // The Rc<RefCell<Core>> state is owned by the event-loop thread, so all
+        // borrows and saves happen inside the event-loop closure below — never
+        // directly on this worker thread.
+        let _ = slint::invoke_from_event_loop(move || {
             let mut c = core.borrow_mut();
             if let Some(acc) = c.accounts.iter_mut().find(|a| a.user_id == user_id) {
                 acc.avatar_url = Some(url);
             }
             let _ = store::save_accounts(&c.accounts);
-        }
-        let _ = weak.upgrade_in_event_loop(move |app| {
-            push_model(&app, &core.borrow());
+            drop(c);
+            if let Some(app) = weak.upgrade() {
+                push_model(&app, &core.borrow());
+            }
         });
     });
 }
@@ -504,13 +508,36 @@ fn do_launch(core: CoreRc, weak: slint::Weak<AppWindow>, uid: i64, forced_target
             match result {
                 Ok(out) => {
                     c.launching.remove(&uid);
-                    c.running.insert(uid, out.pid);
-                    c.sessions.insert(uid, Instant::now());
-                    if let Some(p) = out.place {
-                        c.session_place.insert(uid, p);
+
+                    let account_still_exists = c.accounts
+                        .iter()
+                        .any(|account| account.user_id == uid);
+
+                    if account_still_exists {
+                        c.running.insert(uid, out.pid);
+                        c.sessions.insert(uid, Instant::now());
+
+                        if let Some(place) = out.place {
+                            c.session_place.insert(uid, place);
+                        }
+
+                        log(
+                            &mut c,
+                            format!(
+                                "spawned {name} · pid {} · {}",
+                                out.pid, out.info
+                            ),
+                        );
+                        sound::play(sound::Sfx::Launch);
+                    } else {
+                        let _ = launcher::kill_process(out.pid);
+                        log(
+                            &mut c,
+                            format!(
+                                "launch {name}: account was removed; spawned client stopped"
+                            ),
+                        );
                     }
-                    log(&mut c, format!("spawned {name} · pid {} · {}", out.pid, out.info));
-                    sound::play(sound::Sfx::Launch);
                 }
                 Err(e) => {
                     c.launching.remove(&uid);
@@ -535,17 +562,16 @@ fn launch_many(core: CoreRc, weak: slint::Weak<AppWindow>, uids: Vec<i64>, force
     if let Some(app) = weak.upgrade() {
         refresh(&app, &core);
     }
-    std::thread::spawn(move || {
-        for uid in uids {
-            let core = core.clone();
-            let weak = weak.clone();
-            let forced = forced.clone();
-            let _ = slint::invoke_from_event_loop(move || {
-                do_launch(core, weak, uid, forced);
-            });
-            std::thread::sleep(Duration::from_millis(1400));
-        }
-    });
+    // Slint timers fire on the event-loop thread, so the staggered launches
+    // clone/borrow Core only on that thread — no cross-thread Rc operations.
+    for (i, uid) in uids.into_iter().enumerate() {
+        let core_i = core.clone();
+        let weak_i = weak.clone();
+        let forced_i = forced.clone();
+        slint::Timer::single_shot(Duration::from_millis(1400 * i as u64), move || {
+            do_launch(core_i, weak_i, uid, forced_i);
+        });
+    }
 }
 
 fn end_session(core: &mut Core, uid: i64) {
@@ -638,8 +664,9 @@ fn main() -> Result<(), slint::PlatformError> {
     if core.borrow().settings.auto_start_bypass && bypass::find_exe().is_some() && !bypass::is_running() {
         let core2 = core.clone();
         let weak2 = app.as_weak();
+        let profile_id = core.borrow().settings.bypass_profile;
         std::thread::spawn(move || {
-            let r = bypass::start(core2.borrow().settings.bypass_profile);
+            let r = bypass::start(profile_id);
             let _ = slint::invoke_from_event_loop(move || {
                 let Some(app) = weak2.upgrade() else { return };
                 let mut c = core2.borrow_mut();
@@ -1045,7 +1072,11 @@ fn main() -> Result<(), slint::PlatformError> {
                 let uids: Vec<i64> = c
                     .accounts
                     .iter()
-                    .filter(|a| a.group_id == gid && !c.running.contains_key(&a.user_id))
+                    .filter(|a| {
+                        a.group_id == gid
+                            && !c.running.contains_key(&a.user_id)
+                            && !c.launching.contains_key(&a.user_id)
+                    })
                     .map(|a| a.user_id)
                     .collect();
                 (uids, shared)
@@ -1335,9 +1366,11 @@ fn main() -> Result<(), slint::PlatformError> {
         move || {
             let core2 = core.clone();
             let weak2 = weak.clone();
+            // Read the profile on the event-loop thread; the worker only
+            // touches the filesystem and processes.
+            let profile_id = core2.borrow().settings.bypass_profile;
+            let profile_name = bypass::profile(profile_id).name;
             std::thread::spawn(move || {
-                let profile_id = core2.borrow().settings.bypass_profile;
-                let profile_name = bypass::profile(profile_id).name;
                 let r = bypass::start(profile_id);
                 let _ = slint::invoke_from_event_loop(move || {
                     let Some(app) = weak2.upgrade() else { return };

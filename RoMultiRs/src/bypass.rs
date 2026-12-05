@@ -206,8 +206,8 @@ pub fn download() -> Result<(), String> {
     }
     let cursor = std::io::Cursor::new(resp.body);
     let mut archive = zip::ZipArchive::new(cursor).map_err(|e| format!("zip: {e}"))?;
-    let mut picked: Vec<(String, Vec<u8>)> = Vec::new();
-    let mut fallback: Vec<(String, Vec<u8>, bool)> = Vec::new();
+    let mut files64: Vec<(String, Vec<u8>)> = Vec::new();
+    let mut any_files: Vec<(String, Vec<u8>)> = Vec::new();
     for i in 0..archive.len() {
         let mut f = archive.by_index(i).map_err(|e| format!("zip: {e}"))?;
         if f.is_dir() {
@@ -226,24 +226,19 @@ pub fn download() -> Result<(), String> {
         let mut buf = Vec::new();
         use std::io::Read;
         f.read_to_end(&mut buf).map_err(|e| e.to_string())?;
-        let win64_related = name.contains("64")
-            || ["windivert.dll", "windivert64.sys", "windivert32.sys"].contains(&base.as_str());
-        let is_tool = base.contains("goodbyedpi");
-        fallback.push((base.clone(), buf.clone(), win64_related || is_tool));
-        if win64_related || is_tool {
-            picked.push((base, buf));
+        let is_64 = lower.contains("x64") || base == "windivert64.sys";
+        let is_32 = lower.contains("x86") || lower.contains("win32") || base == "windivert32.sys";
+        any_files.push((base.clone(), buf.clone()));
+        // Prefer the 64-bit set so x86 and x64 files can't overwrite each
+        // other when the archive layout is flattened into one folder.
+        if is_64 || (!is_32 && (base.contains("goodbyedpi") || base.starts_with("windivert") || base.ends_with(".txt"))) {
+            files64.push((base, buf));
         }
     }
-    if picked.is_empty() {
-        for (base, buf, kept) in fallback {
-            if kept {
-                picked.push((base, buf));
-            }
-        }
-    }
-    if picked.is_empty() {
+    if files64.is_empty() && any_files.is_empty() {
         return Err("service files not found in the archive".into());
     }
+    let picked = if files64.is_empty() { any_files } else { files64 };
     let dst = bypass_dir();
     std::fs::create_dir_all(&dst).map_err(|e| e.to_string())?;
     for (name, bytes) in picked {

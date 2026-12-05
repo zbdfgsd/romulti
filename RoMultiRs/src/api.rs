@@ -80,49 +80,52 @@ fn post_ticket(cookie: &str, csrf: Option<&str>) -> Result<http::Response, Roblo
 }
 
 pub fn get_auth_ticket(cookie: &str) -> Result<String, RobloxError> {
-    let first = post_ticket(cookie, None)?;
-    if first.status == 401 {
-        return Err(RobloxError::Expired);
-    }
-    let csrf = first
-        .header("x-csrf-token")
-        .map(str::to_string)
-        .ok_or_else(|| {
-            RobloxError::Msg(format!(
-                "Roblox didn't return an X-CSRF-TOKEN (code {}). Check your internet.",
-                first.status
-            ))
-        })?;
+    // The first POST is sent without X-CSRF-TOKEN, so Roblox answers it with
+    // 403 plus a fresh X-CSRF-TOKEN header — that is the normal handshake, not
+    // a rate limit. Retry with the returned token (up to 3 rotations) until the
+    // ticket is issued.
+    let mut response = post_ticket(cookie, None)?;
+    let mut attempts = 0usize;
 
-    let mut final_resp = post_ticket(cookie, Some(&csrf))?;
-    if final_resp.status == 401 {
+    while response.status == 403 {
+        let rotated = response
+            .header("x-csrf-token")
+            .map(str::to_string)
+            .filter(|token| !token.is_empty());
+
+        let Some(token) = rotated else {
+            return Err(RobloxError::Limited);
+        };
+
+        attempts += 1;
+
+        if attempts >= 3 {
+            return Err(RobloxError::Limited);
+        }
+
+        response = post_ticket(cookie, Some(&token))?;
+    }
+
+    if response.status == 401 {
         return Err(RobloxError::Expired);
     }
-    if final_resp.status == 403 {
-        let rotated = final_resp.header("x-csrf-token").map(str::to_string);
-        match rotated {
-            Some(token) if token != csrf => {
-                final_resp = post_ticket(cookie, Some(&token))?;
-                if final_resp.status == 401 {
-                    return Err(RobloxError::Expired);
-                }
-                if final_resp.status == 403 {
-                    return Err(RobloxError::Limited);
-                }
-            }
-            _ => return Err(RobloxError::Limited),
-        }
-    }
-    if final_resp.status / 100 != 2 {
+
+    if response.status / 100 != 2 {
         return Err(RobloxError::Msg(format!(
             "Roblox auth-ticket: error {}.",
-            final_resp.status
+            response.status
         )));
     }
-    final_resp
+
+    response
         .header("rbx-authentication-ticket")
         .map(str::to_string)
-        .ok_or_else(|| RobloxError::Msg("Roblox didn't return an auth ticket (empty header).".into()))
+        .filter(|ticket| !ticket.is_empty())
+        .ok_or_else(|| {
+            RobloxError::Msg(
+                "Roblox didn't return an auth ticket (empty header).".into()
+            )
+        })
 }
 
 pub fn get_avatar_url(user_id: i64) -> Option<String> {

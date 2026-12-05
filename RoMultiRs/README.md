@@ -1,7 +1,8 @@
 # RoMulti — Rust core
 
 Rust-версия ядра мульти-лаунчера (UI: Slint). C#-версия (RoMulti.zip) остаётся полной —
-сюда портировано ядро: аккаунты, куки, мультизапуск, темы, выбор клиента.
+сюда портировано ядро: аккаунты, куки, мультизапуск, группы, плейтайм, темы,
+звуковые пакеты, выбор клиента, обход DPI (GoodbyeDPI), трекинг в Discord.
 
 ## Данные — общие с C#-версией
 
@@ -14,9 +15,12 @@ Rust-версия ядра мульти-лаунчера (UI: Slint). C#-вер�
 - Мьютекс `ROBLOX_singletonMutex` + `ROBLOX_singletonEvent` держатся всё время работы.
 - Перед каждым запуском из запущенных клиентов закрываются хендлы `ROBLOX_singleton*` (NtQuerySystemInformation deep-scan).
 - Запуск напрямую: `RobloxPlayerBeta.exe <roblox-player uri>`, без лаунчера.
-- Auth-тикет: `auth.roblox.com/v1/authentication-ticket` с CSRF-ретраем.
-- Клиент: приоритет Bloxstrap → Fishstrap → Voidstrap → Froststrap → Roblox, можно указать свой путь.
+- Auth-тикет: `auth.roblox.com/v1/authentication-ticket` с CSRF-хэндшейком (до 3 ротаций токена).
+- Клиент: приоритет пользовательского пути → Bloxstrap → Fishstrap → Voidstrap → Froststrap → Roblox.
 - HTTP — WinINet (системный TLS/прокси), аватарки — через thumbnails + зеркало (не нужен доступ к rbxcdn).
+- Звуки интерфейса — синтез на месте (WAV в памяти): чистый синус + тихая 2-я гармоника,
+  двухполюсный lowpass, плавные атака/затухание, нормализация по пику с лимитером.
+  Четыре набора: SILK / CRISP / DEEP / AIRY — все мягкие, различаются высотой и характером.
 
 ## Сборка
 
@@ -26,9 +30,9 @@ Rust-версия ядра мульти-лаунчера (UI: Slint). C#-вер�
 build.bat
 ```
 
-Или вручную: `cargo build --release` — exe появится в `target\release\RoMulti.exe`.
+Или вручную: `rustup target add x86_64-pc-windows-gnu`, затем `cargo build --release` —
+exe появится в `target\x86_64-pc-windows-gnu\release\RoMulti.exe` (цель закреплена в `.cargo/config.toml`).
 
 ## Не портировано (пока в C#-версии)
 
-Группы, плейтайм, звуковые пакеты, обход DPI (GoodbyeDPI), добавление аккаунта через встроенный браузер,
-RunAs, приоритеты процессов, трекинг.
+Добавление аккаунта через встроенный браузер, RunAs, приоритеты процессов.

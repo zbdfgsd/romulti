@@ -107,30 +107,66 @@ fn accounts_file() -> PathBuf {
     data_dir().join("accounts.json")
 }
 
+fn save_text_atomically(path: &PathBuf, text: &str) -> Result<(), String> {
+    let temporary = path.with_extension(format!("{}.tmp", std::process::id()));
+
+    std::fs::write(&temporary, text).map_err(|error| {
+        format!(
+            "save temporary file {}: {error}",
+            temporary.display()
+        )
+    })?;
+
+    if let Err(error) = std::fs::rename(&temporary, path) {
+        let _ = std::fs::remove_file(&temporary);
+        return Err(format!(
+            "replace {}: {error}",
+            path.display()
+        ));
+    }
+
+    Ok(())
+}
+
 fn settings_file() -> PathBuf {
     data_dir().join("settings.json")
 }
 
 pub fn load_accounts() -> Vec<AccountEntry> {
     let Ok(text) = std::fs::read_to_string(accounts_file()) else { return Vec::new() };
-    serde_json::from_str(&text).unwrap_or_default()
+    match serde_json::from_str(&text) {
+        Ok(v) => v,
+        Err(_) => {
+            // Keep the damaged file around instead of silently overwriting it
+            // on the next save, so the user's data can still be recovered.
+            let _ = std::fs::write(accounts_file().with_extension("json.corrupt"), &text);
+            Vec::new()
+        }
+    }
 }
 
 pub fn save_accounts(accounts: &[AccountEntry]) -> Result<(), String> {
     let _ = std::fs::create_dir_all(data_dir());
     let text = serde_json::to_string_pretty(accounts).map_err(|e| e.to_string())?;
-    std::fs::write(accounts_file(), text).map_err(|e| format!("save accounts.json: {e}"))
+    save_text_atomically(&accounts_file(), &text)
 }
 
 pub fn load_settings() -> LauncherSettings {
     let Ok(text) = std::fs::read_to_string(settings_file()) else { return LauncherSettings::default() };
-    serde_json::from_str(&text).unwrap_or_default()
+    match serde_json::from_str(&text) {
+        Ok(v) => v,
+        Err(_) => {
+            // Preserve the damaged file so nothing is silently lost.
+            let _ = std::fs::write(settings_file().with_extension("json.corrupt"), &text);
+            LauncherSettings::default()
+        }
+    }
 }
 
 pub fn save_settings(settings: &LauncherSettings) -> Result<(), String> {
     let _ = std::fs::create_dir_all(data_dir());
     let text = serde_json::to_string_pretty(settings).map_err(|e| e.to_string())?;
-    std::fs::write(settings_file(), text).map_err(|e| format!("save settings.json: {e}"))
+    save_text_atomically(&settings_file(), &text)
 }
 
 pub fn avatar_path(user_id: i64) -> PathBuf {

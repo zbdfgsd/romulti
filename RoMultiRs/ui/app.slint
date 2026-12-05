@@ -1425,10 +1425,10 @@ export component AppWindow inherits Window {
                             HorizontalLayout {
                                 spacing: 8px;
                                 alignment: start;
-                                MiniBtn { label: "SOFT"; active: root.sound_pack == 0; clicked => { root.set_sound_pack(0); } }
-                                MiniBtn { label: "CLICK"; active: root.sound_pack == 1; clicked => { root.set_sound_pack(1); } }
+                                MiniBtn { label: "SILK"; active: root.sound_pack == 0; clicked => { root.set_sound_pack(0); } }
+                                MiniBtn { label: "CRISP"; active: root.sound_pack == 1; clicked => { root.set_sound_pack(1); } }
                                 MiniBtn { label: "DEEP"; active: root.sound_pack == 2; clicked => { root.set_sound_pack(2); } }
-                                MiniBtn { label: "GLASS"; active: root.sound_pack == 3; clicked => { root.set_sound_pack(3); } }
+                                MiniBtn { label: "AIRY"; active: root.sound_pack == 3; clicked => { root.set_sound_pack(3); } }
                                 MiniBtn { label: "TEST"; icon: @image-url("../assets/icons/music.svg"); clicked => { root.test_sound(); } }
                                 Rectangle { }
                             }

@@ -58,11 +58,15 @@ pub fn hold_singletons() -> String {
             if h.is_null() {
                 continue;
             }
-            let _ = WaitForSingleObject(h, 0);
+            // 0 = acquired, 0x80 = abandoned mutex (we own it now); anything
+            // else means another launcher process already owns the singleton.
+            let wait = WaitForSingleObject(h, 0);
+            if wait == 0 || wait == 0x00000080 {
+                held += 1;
+            }
             if let Ok(mut list) = HELD.lock() {
                 list.push(SendHandle(h));
             }
-            held += 1;
         }
     }
     if held == 2 {
@@ -252,8 +256,9 @@ pub fn client_label(custom_dir: &str) -> String {
 }
 
 pub fn start_client(uri: &str, custom_dir: &str) -> Result<(u32, PathBuf), String> {
-    let dir = running_client_dir()
-        .or_else(|| resolve_client(custom_dir).map(|(d, _)| d))
+    let dir = resolve_client(custom_dir)
+        .map(|(directory, _)| directory)
+        .or_else(running_client_dir)
         .ok_or_else(|| "no Roblox client found".to_string())?;
     let exe = dir.join("RobloxPlayerBeta.exe");
     if !exe.is_file() {
@@ -439,19 +444,19 @@ pub fn close_client_singletons() -> usize {
                 continue;
             }
 
-            let mut tmp: HANDLE = std::ptr::null_mut();
+            let mut closed_handle: HANDLE = std::ptr::null_mut();
             if DuplicateHandle(
                 hproc,
                 handle_value,
                 self_proc,
-                &mut tmp,
+                &mut closed_handle,
                 0,
                 0,
-                DUPLICATE_SAME_ACCESS | DUPLICATE_CLOSE_SOURCE,
+                DUPLICATE_CLOSE_SOURCE,
             ) != 0
             {
-                if !tmp.is_null() {
-                    let _ = CloseHandle(tmp);
+                if !closed_handle.is_null() {
+                    let _ = CloseHandle(closed_handle);
                 }
                 closed += 1;
             }

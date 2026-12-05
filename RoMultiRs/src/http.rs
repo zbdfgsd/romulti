@@ -133,13 +133,17 @@ pub fn request(
 
         let mut status: u32 = 0;
         let mut status_size: u32 = 4;
-        let _ = HttpQueryInfoW(
+        if HttpQueryInfoW(
             req.0,
             HTTP_QUERY_STATUS_CODE | HTTP_QUERY_FLAG_NUMBER,
             &mut status as *mut u32 as *mut c_void,
             &mut status_size,
             std::ptr::null_mut(),
-        );
+        ) == 0
+        {
+            // Without this the caller would see "HTTP 0" and misjudge the reply.
+            return Err(win_err("query status code"));
+        }
 
         let mut out_headers: Vec<(String, String)> = Vec::new();
         let mut raw_len: u32 = 0;
