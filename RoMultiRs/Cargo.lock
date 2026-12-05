@@ -4021,15 +4021,15 @@ dependencies = [
 name = "romulti"
 version = "1.0.0"
 dependencies = [
- "base64"",
- "image"",
- "raw-window-handle"",
- "serde"",
- "serde_json"",
- "slint"",
- "slint-build"",
- "windows-sys 0.59.0"",
- "zip"",
+ "base64",
+ "image",
+ "raw-window-handle",
+ "serde",
+ "serde_json",
+ "slint",
+ "slint-build",
+ "windows-sys 0.59.0",
+ "zip",
 ]
 
 [[package]]
