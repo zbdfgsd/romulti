@@ -65,13 +65,14 @@ jobs:
             Copy-Item $exe (Join-Path $stage "RoMulti.exe") -Force
             Write-Host "staged: $((Get-ChildItem $stage).Name -join ', ')"
             try {
-              Compress-Archive -Path (Join-Path $stage "*") -DestinationPath $zip -Force
+              Compress-Archive -Path ((Get-ChildItem $stage -Force).FullName) -DestinationPath $zip -Force
             } catch {
               Write-Host "Compress-Archive failed: $($_.Exception.Message); trying tar"
               tar -a -c -f $zip -C $stage .
               if ($LASTEXITCODE -ne 0) { throw "tar failed too" }
             }
             Write-Host "zip bytes: $((Get-Item $zip).Length)"
+            exit 0
           } catch {
             Write-Host "::error::package: $($_.Exception.Message)"
             exit 1
