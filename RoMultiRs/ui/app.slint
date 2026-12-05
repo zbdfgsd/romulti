@@ -92,6 +92,91 @@ export struct ThemeRow {
     selected: bool,
 }
 
+// ---------------------------------------------------------------------------
+// Window controls: one reusable block used by the main window AND every dialog.
+// Buttons are flush with the top-right corner of their container (no margins),
+// full-height hit zones (46px wide), native-like hover states.
+// ---------------------------------------------------------------------------
+component WinCtlBtn inherits Rectangle {
+    in property <bool> danger: false;
+    in property <string> glyph: "";
+    callback clicked();
+    width: 46px;
+    background: ta.has-hover ? (root.danger ? #C42B1C : #FFFFFF14) : transparent;
+    animate background { duration: 120ms; }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    Path {
+        width: 10px;
+        height: 10px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        commands: root.glyph;
+        stroke-width: 1px;
+        stroke: Theme.text;
+    }
+}
+
+component WindowControls inherits Rectangle {
+    in property <bool> show-minimize: true;
+    in property <bool> show-maximize: true;
+    in property <bool> show-close: true;
+    in property <bool> window-maximized: false;
+    callback minimize-requested();
+    callback maximize-requested();
+    callback close-requested();
+    width: (root.show-minimize ? 46px : 0px) + (root.show-maximize ? 46px : 0px) + (root.show-close ? 46px : 0px);
+    HorizontalLayout {
+        spacing: 0;
+        padding: 0;
+        if root.show-minimize : WinCtlBtn {
+            glyph: "M 0 5 L 10 5";
+            clicked => { root.minimize-requested(); }
+        }
+        if root.show-maximize : WinCtlBtn {
+            glyph: root.window-maximized
+                ? "M 2.5 0.5 L 9.5 0.5 L 9.5 7.5 M 0.5 2.5 L 0.5 9.5 L 8.5 9.5 L 8.5 2.5 Z"
+                : "M 0.5 0.5 L 9.5 0.5 L 9.5 9.5 L 0.5 9.5 Z";
+            clicked => { root.maximize-requested(); }
+        }
+        if root.show-close : WinCtlBtn {
+            danger: true;
+            glyph: "M 0 0 L 10 10 M 10 0 L 0 10";
+            clicked => { root.close-requested(); }
+        }
+    }
+}
+
+// Full top strip of the frameless window: the drag zone covers everything
+// except the controls, and WindowControls sit flush in the top-right corner.
+component TitleBar inherits Rectangle {
+    in property <bool> window-maximized: false;
+    callback drag-window();
+    callback minimize-requested();
+    callback maximize-requested();
+    callback close-requested();
+    Rectangle {
+        width: parent.width - controls.width;
+        height: 100%;
+        TouchArea {
+            pointer-event(ev) => {
+                if (ev.kind == PointerEventKind.down) { root.drag-window(); }
+            }
+        }
+    }
+    controls := WindowControls {
+        x: parent.width - self.width;
+        y: 0;
+        height: parent.height;
+        window-maximized: root.window-maximized;
+        minimize-requested => { root.minimize-requested(); }
+        maximize-requested => { root.maximize-requested(); }
+        close-requested => { root.close-requested(); }
+    }
+}
+
 component Caption inherits Text {
     font-size: 9px;
     font-weight: 700;
@@ -715,6 +800,7 @@ component StatCard inherits Panel {
 export component AppWindow inherits Window {
     title: "RoMulti";
     icon: @image-url("../assets/icon.png");
+    no-frame: true;
     min-width: 1160px;
     min-height: 720px;
     preferred-width: 1260px;
@@ -819,6 +905,12 @@ export component AppWindow inherits Window {
     callback open_data();
     callback clear_logs();
 
+    in-out property <bool> win-maximized: false;
+    callback drag-window();
+    callback minimize-requested();
+    callback maximize-requested();
+    callback close-requested();
+
     property <int> page: 0;
 
     Rectangle {
@@ -851,12 +943,19 @@ export component AppWindow inherits Window {
                 padding: 16px;
                 padding-top: 18px;
                 spacing: 5px;
-                HorizontalLayout {
+                Rectangle {
                     height: 28px;
-                    spacing: 0px;
-                    alignment: start;
-                    Text { text: "Ro"; font-family: "Unbounded"; font-weight: 800; font-size: 20px; color: Theme.text; vertical-alignment: center; animate color { duration: 400ms; } }
-                    Text { text: "Multi"; font-family: "Unbounded"; font-weight: 800; font-size: 20px; color: Theme.accent; vertical-alignment: center; animate color { duration: 400ms; } }
+                    TouchArea {
+                        pointer-event(ev) => {
+                            if (ev.kind == PointerEventKind.down) { root.drag-window(); }
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 0px;
+                        alignment: start;
+                        Text { text: "Ro"; font-family: "Unbounded"; font-weight: 800; font-size: 20px; color: Theme.text; vertical-alignment: center; animate color { duration: 400ms; } }
+                        Text { text: "Multi"; font-family: "Unbounded"; font-weight: 800; font-size: 20px; color: Theme.accent; vertical-alignment: center; animate color { duration: 400ms; } }
+                    }
                 }
                 Rectangle { height: 8px; }
                 NavItem { label: "Accounts"; icon: @image-url("../assets/icons/accounts.svg"); active: root.page == 0; clicked => { root.page = 0; root.nav_clicked(); } }
@@ -965,7 +1064,19 @@ export component AppWindow inherits Window {
             }
         }
 
-        Rectangle {
+        VerticalLayout {
+            spacing: 0px;
+
+            TitleBar {
+                height: 40px;
+                window-maximized: root.win-maximized;
+                drag-window => { root.drag-window(); }
+                minimize-requested => { root.minimize-requested(); }
+                maximize-requested => { root.maximize-requested(); }
+                close-requested => { root.close-requested(); }
+            }
+
+            Rectangle {
             clip: true;
 
             VerticalLayout {
@@ -1598,6 +1709,7 @@ export component AppWindow inherits Window {
             }
             }
         }
+        }
     }
 
     if root.add_open : Rectangle {
@@ -1620,7 +1732,18 @@ export component AppWindow inherits Window {
             VerticalLayout {
                 padding: 22px;
                 spacing: 12px;
-                Text { text: "ADD ACCOUNT"; font-weight: 800; font-size: 16px; letter-spacing: 0.5px; color: Theme.text; }
+                HorizontalLayout {
+                    height: 26px;
+                    spacing: 8px;
+                    alignment: start;
+                    Text { text: "ADD ACCOUNT"; font-weight: 800; font-size: 16px; letter-spacing: 0.5px; color: Theme.text; vertical-alignment: center; }
+                    Rectangle { }
+                    WindowControls {
+                        show-minimize: false;
+                        show-maximize: false;
+                        close-requested => { root.add_open = false; }
+                    }
+                }
                 Rectangle { height: 3px; width: 46px; border-radius: 2px; background: @linear-gradient(90deg, Theme.accent2, Theme.accent); }
                 Text { text: ".ROBLOSECURITY cookie (DevTools → Application → Cookies):"; font-size: 11px; color: Theme.dim; wrap: word-wrap; }
                 Field { text <=> root.add_cookie; hint: "_|WARNING:-DO-NOT-SHARE…"; }
@@ -1656,7 +1779,18 @@ export component AppWindow inherits Window {
             VerticalLayout {
                 padding: 22px;
                 spacing: 12px;
-                Text { text: "EDIT ACCOUNT"; font-weight: 800; font-size: 16px; letter-spacing: 0.5px; color: Theme.text; }
+                HorizontalLayout {
+                    height: 26px;
+                    spacing: 8px;
+                    alignment: start;
+                    Text { text: "EDIT ACCOUNT"; font-weight: 800; font-size: 16px; letter-spacing: 0.5px; color: Theme.text; vertical-alignment: center; }
+                    Rectangle { }
+                    WindowControls {
+                        show-minimize: false;
+                        show-maximize: false;
+                        close-requested => { root.edit_open = false; }
+                    }
+                }
                 Rectangle { height: 3px; width: 46px; border-radius: 2px; background: @linear-gradient(90deg, Theme.accent2, Theme.accent); }
                 Text { text: "nickname (shown instead of display name):"; font-size: 11px; color: Theme.dim; }
                 Field { text <=> root.edit_nick; hint: "empty = roblox display name"; }
@@ -1693,7 +1827,18 @@ export component AppWindow inherits Window {
             VerticalLayout {
                 padding: 22px;
                 spacing: 12px;
-                Text { text: "GROUP"; font-weight: 800; font-size: 16px; letter-spacing: 0.5px; color: Theme.text; }
+                HorizontalLayout {
+                    height: 26px;
+                    spacing: 8px;
+                    alignment: start;
+                    Text { text: "GROUP"; font-weight: 800; font-size: 16px; letter-spacing: 0.5px; color: Theme.text; vertical-alignment: center; }
+                    Rectangle { }
+                    WindowControls {
+                        show-minimize: false;
+                        show-maximize: false;
+                        close-requested => { root.group_open = false; }
+                    }
+                }
                 Rectangle { height: 3px; width: 46px; border-radius: 2px; background: @linear-gradient(90deg, Theme.accent2, Theme.accent); }
                 Field { text <=> root.group_name; hint: "group name"; }
                 Field { text <=> root.group_tag; hint: "tag (sticker/billionaire/…) — optional"; }
@@ -1773,7 +1918,18 @@ export component AppWindow inherits Window {
             VerticalLayout {
                 padding: 22px;
                 spacing: 12px;
-                Text { text: "ADD GAME"; font-weight: 800; font-size: 16px; letter-spacing: 0.5px; color: Theme.text; }
+                HorizontalLayout {
+                    height: 26px;
+                    spacing: 8px;
+                    alignment: start;
+                    Text { text: "ADD GAME"; font-weight: 800; font-size: 16px; letter-spacing: 0.5px; color: Theme.text; vertical-alignment: center; }
+                    Rectangle { }
+                    WindowControls {
+                        show-minimize: false;
+                        show-maximize: false;
+                        close-requested => { root.game_open = false; }
+                    }
+                }
                 Rectangle { height: 3px; width: 46px; border-radius: 2px; background: @linear-gradient(90deg, Theme.accent2, Theme.accent); }
                 Field { text <=> root.game_name; hint: "name (Blox Fruits / MM2 / …)"; }
                 Field { text <=> root.game_link; hint: "roblox.com/games/… link or place id"; }
