@@ -6,14 +6,12 @@ on:
     branches:
       - 'arena/**'
 
-# Don't rerun when this workflow itself commits the packaged zip back.
 
 permissions:
   contents: write
 
 jobs:
   build:
-    if: ${{ !startsWith(github.event.head_commit.message, 'CI:') }}
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -58,5 +56,5 @@ jobs:
           git config user.name "RoMulti CI"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add RoMulti-v1.1-fixed.zip
-          git commit -m "CI: RoMulti-v1.1-fixed.zip (cargo build --release, x86_64-pc-windows-gnu)"
+          git commit -m "CI: RoMulti-v1.1-fixed.zip (cargo build --release, x86_64-pc-windows-gnu) [skip ci]"
           git push origin HEAD:arena/2eba81b3-romulti
