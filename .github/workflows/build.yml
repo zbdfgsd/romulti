@@ -51,16 +51,31 @@ jobs:
       - name: Package zip (sources + exe)
         shell: pwsh
         run: |
-          $stage = "staging"
-          New-Item -ItemType Directory -Path $stage | Out-Null
-          robocopy RoMultiRs $stage /E /XD target > $null
-          if ($LASTEXITCODE -ge 8) { Write-Host "::error::robocopy failed"; exit 1 }
-          $exe = "RoMultiRs\target\x86_64-pc-windows-gnu\release\RoMulti.exe"
-          if (!(Test-Path $exe)) { Write-Host "::error::RoMulti.exe missing"; exit 1 }
-          Copy-Item $exe "$stage\RoMulti.exe"
-          if (Test-Path "RoMulti-v1.1-fixed.zip") { Remove-Item "RoMulti-v1.1-fixed.zip" }
-          Compress-Archive -Path "$stage\*" -DestinationPath "RoMulti-v1.1-fixed.zip"
-          Remove-Item -Recurse -Force $stage
+          try {
+            $stage = Join-Path $env:RUNNER_TEMP "romulti_stage"
+            $zip = "RoMulti-v1.1-fixed.zip"
+            if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
+            if (Test-Path $zip) { Remove-Item -Force $zip }
+            $exe = "RoMultiRs\target\x86_64-pc-windows-gnu\release\RoMulti.exe"
+            if (!(Test-Path $exe)) { Write-Host "::error::RoMulti.exe missing"; exit 1 }
+            New-Item -ItemType Directory -Path $stage | Out-Null
+            robocopy RoMultiRs $stage /E /XD target /NFL /NDL /NJH /NJS
+            $rc = $LASTEXITCODE
+            if ($rc -ge 8) { Write-Host "::error::robocopy rc=$rc"; exit 1 }
+            Copy-Item $exe (Join-Path $stage "RoMulti.exe") -Force
+            Write-Host "staged: $((Get-ChildItem $stage).Name -join ', ')"
+            try {
+              Compress-Archive -Path (Join-Path $stage "*") -DestinationPath $zip -Force
+            } catch {
+              Write-Host "Compress-Archive failed: $($_.Exception.Message); trying tar"
+              tar -a -c -f $zip -C $stage .
+              if ($LASTEXITCODE -ne 0) { throw "tar failed too" }
+            }
+            Write-Host "zip bytes: $((Get-Item $zip).Length)"
+          } catch {
+            Write-Host "::error::package: $($_.Exception.Message)"
+            exit 1
+          }
 
       - name: Commit zip back to the branch
         shell: pwsh
